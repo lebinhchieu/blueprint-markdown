@@ -88,7 +88,7 @@ export function getPanHandle(el: HTMLElement): PanHandle | undefined {
   return panHandles.get(el)
 }
 
-function buildControls(doc: Document, withExpand: boolean): Controls {
+function buildControls(doc: Document, withExpand: boolean, noun: string): Controls {
   const bar = doc.createElement('div')
   bar.className = 'em-mermaid__controls'
 
@@ -115,11 +115,11 @@ function buildControls(doc: Document, withExpand: boolean): Controls {
     '?',
     'help',
     [
-      withExpand ? 'Scroll: zoom (click diagram first to enable)' : 'Scroll: zoom',
+      withExpand ? `Scroll: zoom (click ${noun} first to enable)` : 'Scroll: zoom',
       'Right-drag: pan',
       'Double right-click: reset view',
       'Esc to disable (to scroll page instead of zooming)',
-      'F: grow to full height (after clicking diagram to activate it)',
+      `F: grow to full height (after clicking ${noun} to activate it)`,
     ].join('\n'),
   )
 
@@ -282,10 +282,21 @@ function wireViewport(
   }
 }
 
+export interface ViewportOpts {
+  /** Word for the thing being viewed in the help text: 'diagram' (mermaid) or 'figure'. */
+  noun?: string
+  /** Extra classes for the stage, so svg styling that depends on an ancestor
+   *  (scoped `<style>` rules, inherited fill/colour) still applies after the svg
+   *  moves into the expand modal. */
+  stageClass?: string
+}
+
+const stageClassName = (opts: ViewportOpts) => ['em-mermaid__stage', opts.stageClass].filter(Boolean).join(' ')
+
 let activeModalClose: (() => void) | null = null
 
 /** Moves `svg` into a fullscreen overlay with its own pan/zoom, returning it to `originalStage` on close. */
-function openModal(doc: Document, svg: SVGElement, originalStage: HTMLElement, content: Size): void {
+function openModal(doc: Document, svg: SVGElement, originalStage: HTMLElement, content: Size, opts: ViewportOpts): void {
   activeModalClose?.()
 
   const overlay = doc.createElement('div')
@@ -294,7 +305,7 @@ function openModal(doc: Document, svg: SVGElement, originalStage: HTMLElement, c
   const panel = doc.createElement('div')
   panel.className = 'em-mermaid-modal__panel'
 
-  const controls = buildControls(doc, false)
+  const controls = buildControls(doc, false, opts.noun ?? 'diagram')
   const closeBtn = doc.createElement('button')
   closeBtn.type = 'button'
   closeBtn.className = 'em-mermaid-modal__close'
@@ -304,7 +315,7 @@ function openModal(doc: Document, svg: SVGElement, originalStage: HTMLElement, c
   const viewport = doc.createElement('div')
   viewport.className = 'em-mermaid__viewport em-mermaid__viewport--modal'
   const stage = doc.createElement('div')
-  stage.className = 'em-mermaid__stage'
+  stage.className = stageClassName(opts)
 
   stage.appendChild(svg)
   viewport.appendChild(stage)
@@ -347,7 +358,7 @@ const DEFAULT_PANEL_HEIGHT_MAX = 640
  * wrapped). Returns the svg's natural size so callers can lay out siblings
  * (e.g. a legend), or undefined when `el` holds no svg.
  */
-export function enhanceSvgViewport(el: HTMLElement): Size | undefined {
+export function enhanceSvgViewport(el: HTMLElement, opts: ViewportOpts = {}): Size | undefined {
   const svg = el.querySelector<SVGSVGElement>('svg')
   if (!svg) return undefined // parse error — nothing to wrap
 
@@ -370,12 +381,12 @@ export function enhanceSvgViewport(el: HTMLElement): Size | undefined {
   const viewport = doc.createElement('div')
   viewport.className = 'em-mermaid__viewport'
   const stage = doc.createElement('div')
-  stage.className = 'em-mermaid__stage'
+  stage.className = stageClassName(opts)
   stage.appendChild(svg)
   viewport.appendChild(stage)
   el.appendChild(viewport)
 
-  const controls = buildControls(doc, true)
+  const controls = buildControls(doc, true, opts.noun ?? 'diagram')
   el.appendChild(controls.bar)
 
   // Default panel height: fit the svg's own aspect ratio at the panel's
@@ -389,7 +400,7 @@ export function enhanceSvgViewport(el: HTMLElement): Size | undefined {
   }
 
   const handle = wireViewport(viewport, stage, controls, content, true, () =>
-    openModal(doc, svg, stage, content),
+    openModal(doc, svg, stage, content, opts),
   )
   panHandles.set(el, handle)
 

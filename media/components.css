@@ -100,7 +100,8 @@
 }
 
 /* Mermaid */
-.md-output .mermaid {
+.md-output .mermaid,
+.em-svg__canvas[data-em-zoom] {
   position: relative;
   overflow: hidden;
   resize: vertical;
@@ -109,6 +110,14 @@
   background: var(--bg-raised);
   border: 1px solid var(--border-color);
   border-radius: var(--radius-lg);
+}
+/* svg figure panel: the frame already draws the border/background and clips. */
+.em-svg__canvas[data-em-zoom] {
+  margin-bottom: 0;
+  padding: 0;
+  background: none;
+  border: 0;
+  border-radius: 0;
 }
 
 .em-mermaid__viewport {
@@ -142,6 +151,7 @@
 }
 
 .mermaid:hover .em-mermaid__controls,
+.em-svg__canvas[data-em-zoom]:hover .em-mermaid__controls,
 .em-mermaid__controls:focus-within {
   opacity: 1;
 }
@@ -2624,12 +2634,18 @@ kbd {
 .em-svg__canvas {
   padding: var(--svg-padding);
   text-align: center;
+}
+/* .em-svg__ctx: same inherited look on the viewport stage, so it survives the svg moving into the expand modal. */
+.em-svg__canvas,
+.em-svg__ctx {
   color: var(--text-base);
   fill: currentColor;   /* on the wrapper, not the svg: author fill= attrs still win */
   font-family: var(--font-sans);
   line-height: var(--line-height-tight);
 }
-.em-svg__canvas svg {
+/* Before the viewport wraps it (first paint, no-JS): letterbox. Afterwards the
+ * shared code pins the svg to its natural size and the stage transform fits it. */
+.em-svg__canvas:not([data-em-zoom]) svg {
   display: inline-block;
   max-width: 100%;
   height: auto;

@@ -11,6 +11,7 @@
 import { hydrate } from './hydrate'
 import { setupToc } from './toc'
 import { enhanceMermaidZoom } from './mermaidPanZoom'
+import { enhanceSvgViewport } from './panZoom'
 import { setupExplorers } from './explorerSync'
 import { setupMarkers } from './markers'
 
@@ -374,6 +375,31 @@ export async function renderMermaid(
   await waitIdle()
 }
 
+// ─── SVG figures ─────────────────────────────────────────────────────────────
+
+/**
+ * Gives each `:::svg` / ```svg figure canvas the shared pan/zoom viewport.
+ * svgBlock.ts stays the only emitter of svg markup; this wraps what it emitted.
+ * Idempotent per canvas: skipped when already wrapped (the marker is a direct
+ * viewport child). After a morphdom edit the canvas is back to a bare svg, so
+ * the next pass re-wraps it — zoom resets on edit, same as mermaid.
+ */
+function enhanceSvgFigures(root: HTMLElement): void {
+  const canvases = Array.from(root.querySelectorAll<HTMLElement>('.em-svg__canvas'))
+    .filter(c => !c.querySelector(':scope > .em-mermaid__viewport') && c.querySelector(':scope > svg'))
+  if (canvases.length === 0) return
+  const restore = revealTabPanels(canvases)
+  try {
+    canvases.forEach(c => {
+      // Scope class (2nd token, from sanitizeSvg) keeps the svg's own scoped <style> working in the modal.
+      const scope = Array.from(c.classList).find(k => k !== 'em-svg__canvas') ?? ''
+      // Marker first: it drops the canvas padding, which the first fit must not see.
+      c.dataset.emZoom = ''
+      if (!enhanceSvgViewport(c, { noun: 'figure', stageClass: `em-svg__ctx ${scope}`.trim() })) delete c.dataset.emZoom
+    })
+  } finally { restore() }
+}
+
 // ─── Orchestrator ─────────────────────────────────────────────────────────────
 
 /**
@@ -388,6 +414,7 @@ export function runShared(mermaid: MermaidApi | undefined): void {
   hydrate(root)
   setupMarkers(root)
   setupToc(root)
+  enhanceSvgFigures(root)
   // renderMermaid is async — called unchained, setupExplorers would run before
   // any SVG exists and match nothing.
   if (mermaid) void renderMermaid(root, theme, mermaid).then(() => setupExplorers(root))
