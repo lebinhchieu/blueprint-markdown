@@ -26,13 +26,15 @@ code --install-extension blueprint-markdown-chieu-<version>.vsix
 # reload, then exercise the feature in a normal window (not the Extension Dev Host)
 ```
 
-**Mouse handlers: drive every button.** `core/mermaidPanZoom.ts` wires pan (right-drag,
+**Mouse handlers: drive every button.** `core/panZoom.ts` wires pan (right-drag,
 `e.button !== 2` bails), reset/fit (double *right*-click, 400 ms), and right-click
 (`contextmenu` suppressed) as separate code paths — a fix verified on one button
 proves nothing about the others. Switching mermaid pan to right-drag silently broke
 left-drag text selection (Jul 2026, three corrections in one sitting). Changing a
 mouse handler means driving *every* button on that element: left drag, right drag,
 double-click each, plus the resting cursor.
+The same handlers serve :::svg figures (enhanceSvgFigures in previewRuntime.ts): drive every button on an svg figure too.
+Document-level listeners (f, Esc, click-away) are installed once at module level in panZoom.ts; never add one per render pass, morphdom reruns the pass on every edit.
 
 The preview webview isn't reachable by Playwright, but the **exported HTML is** —
 it loads the same runtime. Run `blueprintMarkdown.exportHtml`, serve the file, and
@@ -61,7 +63,8 @@ src/core/
   inline-code.ts            ← inline-code renderer (file refs as links)
   hydrate.ts                ← browser-side tab/accordion hydration
   previewRuntime.ts         ← shared browser runtime (theme, mermaid SVG cache)
-  mermaidPanZoom.ts         ← mermaid pan/zoom/reset/fullscreen (hand-rolled, no lib)
+  panZoom.ts                ← shared pan/zoom/reset/fullscreen viewport (hand-rolled, no lib) for mermaid and :::svg figures
+  mermaidPanZoom.ts         ← mermaid legend + pan handle on top of panZoom.ts
   explorerSync.ts           ← pairs mermaid nodes to :::explorer detail sections, click-to-scroll
   toc.ts                    ← TOC reading rail + scroll-spy (preview and exported HTML)
   commentInsert.ts          ← webview right-click → inserts :comment/:ai directives into source
@@ -141,6 +144,7 @@ client-rendered directive:
    client-side state (pan/zoom/collapse/…) would need something sturdier, e.g. keeping the
    live instance in a `WeakMap<HTMLElement, …>` keyed by the placeholder element and
    re-appending its still-live nodes when the source data is unchanged, instead of rebuilding.
+   `:::svg` / svg fences follow the same pattern: `svgBlock.ts` emits a bare sanitized svg, `enhanceSvgFigures` wraps it (marker `data-em-zoom`), and morphdom resets it on edit.
 3. Client-side markdown rendering (for on-demand snippets rendered in the browser) should use
    `createMinimalMarkdownIt()` from `markdownitBrowser.ts`, **not** `installFenceRenderer` —
    that pulls in all of highlight.js (~1 MB), which is fine for the extension host but not
