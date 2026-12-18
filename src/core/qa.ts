@@ -47,6 +47,21 @@ function save(qid: string, st: QaState): void {
 // ─── DOM helpers ──────────────────────────────────────────────────────────────
 
 const allQuestions = (): HTMLElement[] => Array.from(document.querySelectorAll<HTMLElement>('.question'))
+
+/**
+ * Questions a copy bar covers: those after the previous bar, up to this one (a
+ * round ends with its bar). The last bar also takes any questions after it, so
+ * a lone bar covers the whole document wherever it sits.
+ */
+function questionsOf(bar: HTMLElement): HTMLElement[] {
+  const bars = Array.from(document.querySelectorAll<HTMLElement>('.qa-copy'))
+  const i = bars.indexOf(bar)
+  const isAfter = (q: HTMLElement, b: HTMLElement): boolean =>
+    !!(b.compareDocumentPosition(q) & Node.DOCUMENT_POSITION_FOLLOWING)
+  return allQuestions().filter(q =>
+    (i === 0 || isAfter(q, bars[i - 1])) && (i === bars.length - 1 || !isAfter(q, bar)))
+}
+
 const optionsOf = (q: HTMLElement): HTMLElement[] => Array.from(q.querySelectorAll<HTMLElement>('.question__option'))
 
 function qidOf(q: HTMLElement): string {
@@ -75,9 +90,9 @@ function applyState(q: HTMLElement, st: QaState): void {
 }
 
 function updateProgress(): void {
-  const qs = allQuestions()
-  const done = qs.filter(q => q.hasAttribute('data-answered')).length
   document.querySelectorAll<HTMLElement>('.qa-copy').forEach(bar => {
+    const qs = questionsOf(bar)
+    const done = qs.filter(q => q.hasAttribute('data-answered')).length
     const prog = bar.querySelector<HTMLElement>('[data-qa-progress]')
     if (prog) {
       prog.textContent = `${done}/${qs.length}`
@@ -137,8 +152,8 @@ function answerText(q: HTMLElement, st: QaState): string {
   return '(unanswered)'
 }
 
-export function buildAnswers(): string {
-  return allQuestions()
+function buildAnswers(qs: HTMLElement[]): string {
+  return qs
     .map(q => {
       const label = [qidOf(q), q.dataset.qaTitle].filter(Boolean).join(' ')
       return `${label}: ${answerText(q, load(qidOf(q)))}`
@@ -209,7 +224,8 @@ function onClick(e: Event): void {
 
   const seg = t.closest<HTMLElement>('[data-qa-seg]')
   if (seg) {
-    const target = allQuestions()[Number(seg.dataset.qaSeg)]
+    const bar = seg.closest<HTMLElement>('.qa-copy')
+    const target = bar && questionsOf(bar)[Number(seg.dataset.qaSeg)]
     if (!target) return
     const reduced = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
     target.scrollIntoView({ block: 'center', behavior: reduced ? 'auto' : 'smooth' })
@@ -218,8 +234,9 @@ function onClick(e: Event): void {
   }
 
   const copy = t.closest<HTMLElement>('[data-qa-copy]')
-  if (copy) {
-    navigator.clipboard.writeText(buildAnswers()).then(() => {
+  const copyBar = copy?.closest<HTMLElement>('.qa-copy')
+  if (copy && copyBar) {
+    navigator.clipboard.writeText(buildAnswers(questionsOf(copyBar))).then(() => {
       copy.setAttribute('data-copied', '')
       clearTimeout(copyTimers.get(copy))
       copyTimers.set(copy, setTimeout(() => copy.removeAttribute('data-copied'), 1500))
